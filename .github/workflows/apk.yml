@@ -1,0 +1,174 @@
+name: Appli Android Transline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Projet Android
+        run: |
+          mkdir -p proj/app/src/main/res/values proj/app/src/main/res/xml proj/app/src/main/res/drawable proj/app/src/main/res/mipmap-anydpi-v26
+          cd proj
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'Transline'
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          org.gradle.jvmargs=-Xmx2g
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+            namespace 'fr.transline.app'
+            compileSdk 34
+            defaultConfig {
+              applicationId 'fr.transline.app'
+              minSdk 23
+              targetSdk 34
+              versionCode Integer.parseInt(System.getenv('VCODE') ?: '1')
+              versionName '1.' + (System.getenv('VCODE') ?: '1')
+            }
+            signingConfigs {
+              release {
+                storeFile file(System.getenv('KS_PATH'))
+                storePassword System.getenv('KS_PASS')
+                keyAlias 'transline'
+                keyPassword System.getenv('KS_PASS')
+              }
+            }
+            buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="Transline" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
+                android:allowBackup="true" android:supportsRtl="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+              <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
+              <activity android:name="com.google.androidbrowserhelper.trusted.LauncherActivity"
+                  android:exported="true" android:label="Transline" android:screenOrientation="portrait">
+                <meta-data android:name="android.support.customtabs.trusted.DEFAULT_URL" android:value="https://translinesarl-max.github.io/tel/" />
+                <meta-data android:name="android.support.customtabs.trusted.STATUS_BAR_COLOR" android:resource="@color/navy" />
+                <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_COLOR" android:resource="@color/navy" />
+                <meta-data android:name="android.support.customtabs.trusted.NAVIGATION_BAR_DIVIDER_COLOR" android:resource="@color/navy" />
+                <meta-data android:name="android.support.customtabs.trusted.SPLASH_IMAGE_DRAWABLE" android:resource="@drawable/splash" />
+                <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_BACKGROUND_COLOR" android:resource="@color/navy" />
+                <meta-data android:name="android.support.customtabs.trusted.SPLASH_SCREEN_FADE_OUT_DURATION" android:value="300" />
+                <meta-data android:name="android.support.customtabs.trusted.FILE_PROVIDER_AUTHORITY" android:value="fr.transline.app.fileprovider" />
+                <meta-data android:name="android.support.customtabs.trusted.SCREEN_ORIENTATION" android:value="portrait" />
+                <meta-data android:name="android.support.customtabs.trusted.FALLBACK_STRATEGY" android:value="customtabs" />
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+                <intent-filter android:autoVerify="true">
+                  <action android:name="android.intent.action.VIEW" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <category android:name="android.intent.category.BROWSABLE" />
+                  <data android:scheme="https" android:host="translinesarl-max.github.io" android:pathPrefix="/tel" />
+                </intent-filter>
+              </activity>
+              <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
+              <activity android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity" android:configChanges="orientation|screenSize" />
+              <provider android:name="androidx.core.content.FileProvider" android:authorities="fr.transline.app.fileprovider"
+                  android:grantUriPermissions="true" android:exported="false">
+                <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/filepaths" />
+              </provider>
+              <service android:name="com.google.androidbrowserhelper.trusted.DelegationService" android:enabled="true" android:exported="true">
+                <intent-filter>
+                  <action android:name="android.support.customtabs.trusted.TRUSTED_WEB_ACTIVITY_SERVICE" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                </intent-filter>
+              </service>
+            </application>
+            <queries>
+              <intent><action android:name="android.support.customtabs.action.CustomTabsService" /></intent>
+            </queries>
+          </manifest>
+          EOF
+          cat > app/src/main/res/values/res.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+            <color name="navy">#0B1F3A</color>
+            <color name="icon_bg">#12233D</color>
+            <string name="asset_statements">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://translinesarl-max.github.io\" } }]</string>
+          </resources>
+          EOF
+          cat > app/src/main/res/xml/filepaths.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths><files-path path="twa_splash/" name="twa_splash" /></paths>
+          EOF
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:drawable="@color/icon_bg" />
+            <foreground android:drawable="@mipmap/ic_fg" />
+          </adaptive-icon>
+          EOF
+
+      - name: Icônes (logo T)
+        run: |
+          pip install pillow
+          curl -sSfL -o icon.png https://translinesarl-max.github.io/icon-512.png
+          curl -sSfL -o mask.png https://translinesarl-max.github.io/icon-maskable-512.png
+          python3 - <<'EOF'
+          from PIL import Image
+          import os
+          base = 'proj/app/src/main/res'
+          icon = Image.open('icon.png').convert('RGBA')
+          mask = Image.open('mask.png').convert('RGBA')
+          bg = mask.getpixel((2, 2))
+          for d, k in {'mdpi': 1, 'hdpi': 1.5, 'xhdpi': 2, 'xxhdpi': 3, 'xxxhdpi': 4}.items():
+              os.makedirs(f'{base}/mipmap-{d}', exist_ok=True)
+              icon.resize((int(48 * k),) * 2, Image.LANCZOS).save(f'{base}/mipmap-{d}/ic_launcher.png')
+              n = int(108 * k); inner = int(n * 0.78)
+              fg = Image.new('RGBA', (n, n), bg)
+              fg.paste(mask.resize((inner, inner), Image.LANCZOS), ((n - inner) // 2,) * 2)
+              fg.save(f'{base}/mipmap-{d}/ic_fg.png')
+          icon.resize((288, 288), Image.LANCZOS).save(f'{base}/drawable/splash.png')
+          EOF
+
+      - name: Compilation et signature
+        env:
+          KS: ${{ secrets.CLE_TRANSLINE }}
+          VCODE: ${{ github.run_number }}
+        run: |
+          if [ -z "$KS" ]; then echo "La clé CLE_TRANSLINE manque dans les secrets du dépôt."; exit 1; fi
+          export KS_PASS="${KS%%:*}"
+          echo "${KS#*:}" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/ks.jks"
+          export KS_PATH="$RUNNER_TEMP/ks.jks"
+          cd proj && gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/Transline.apk"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Transline ${{ github.run_number }}
+          make_latest: true
+          files: Transline.apk
